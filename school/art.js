@@ -106,6 +106,7 @@ window.SchoolArt = (() => {
   const SPRITE_PIXEL_LIMIT = 2 * 1024 * 1024;
   document.fonts?.ready.then(() => { fontRevision++; });
   document.fonts?.addEventListener('loadingdone', () => { fontRevision++; });
+  const landscapePointer = window.matchMedia?.('(pointer:coarse) and (orientation:landscape)');
   const partyFront = [{x:228,y:216},{x:160,y:216},{x:92,y:216},{x:202,y:137},{x:134,y:137},{x:66,y:137}];
   const partySmall = [{x:173,y:208},{x:115,y:181},{x:68,y:221}];
   const enemyPlaces = [{x:325,y:207},{x:384,y:180},{x:425,y:225}];
@@ -1365,17 +1366,60 @@ window.SchoolArt = (() => {
     const scale = Math.min(canvas.width / 480, canvas.height / 280);
     return {scale, x:(canvas.width - 480 * scale) / 2, y:(canvas.height - 280 * scale) / 2};
   }
+  // Bottom edge of the rear scenery as a fraction of each campaign painting.
+  const campaignGround = [0.556, 0.55, 0.52, 0.49, 0.53, 0.57, 0.5, 0.53, 0.48, 0.52, 0.53, 0.56, 0.55, 0.57, 0.57, 0.57, 0.58, 0.56, 0.52, 0.56];
+  const campaignPictures = new Map();
+  function campaignPicture(zone) {
+    let entry = campaignPictures.get(zone);
+    if (entry && (!entry.retryAt || Date.now() < entry.retryAt)) return entry.image;
+    if (!entry && campaignPictures.size >= 3) campaignPictures.delete(campaignPictures.keys().next().value);
+    const image = new Image();
+    entry = {image, retryAt:0};
+    campaignPictures.set(zone, entry);
+    image.onerror = () => { entry.retryAt = Date.now() + 10000; };
+    image.src = `school/assets/battlefields/pastel/${String(zone+1).padStart(2,'0')}.webp?v=pastel1`;
+    return image;
+  }
+  function paintCampaignFloor(c, image, ground, rearFoot, pixelRatio) {
+    const {width, height} = c.canvas;
+    const ratio = Math.max(width/image.naturalWidth, height/image.naturalHeight);
+    const w = image.naturalWidth*ratio, h = image.naturalHeight*ratio;
+    const x = (width-w)/2, y = (height-h)/2;
+    const floorLimit = rearFoot - Math.max(7*pixelRatio, height*.024);
+    const shift = Math.max(0, y + ground*h - floorLimit);
+    // Extend only the near floor when the rear row requires a higher horizon.
+    const split = image.naturalHeight*.88, top = y-shift, seam = top+split*ratio;
+    c.imageSmoothingEnabled = true;
+    c.drawImage(image,0,0,image.naturalWidth,split,x,top,w,split*ratio);
+    if (seam < height) c.drawImage(image,0,split,image.naturalWidth,image.naturalHeight-split,x,seam,w,height-seam+1);
+  }
   function panoramicScenery(c, battle, extendedParty, time, reduced, view) {
     const width = c.canvas.width, height = c.canvas.height, zone = S.chapter(battle.stage);
     const baseZone=S.visualChapter(battle.stage);
+    const campaign = !battle.activity && zone < campaignGround.length;
+    window.SchoolCombatLayout?.updateCampaignHud(c.canvas,campaign);
+    const plate = campaign ? campaignPicture(zone) : null;
+    const painted = !!(plate?.complete && plate.naturalWidth);
+    const cssHeight = c.canvas.clientHeight || height;
+    const pixelRatio = height/cssHeight;
+    let rearFoot = 0;
+    if (campaign && window.SchoolCombatLayout) {
+      const mobile = !!landscapePointer?.matches;
+      const options = {mobile, height:cssHeight};
+      const front = window.SchoolCombatLayout.party(2, options).y;
+      const dock = (c.canvas.partyDockTop ?? 1)*height;
+      view.y -= Math.max(0, view.y + front*view.scale - dock + 9*pixelRatio);
+      rearFoot = view.y + window.SchoolCombatLayout.party(0, options).y*view.scale;
+    } else rearFoot = view.y + 174*view.scale;
     const imageName = !battle.activity && ([0,1,2].includes(baseZone) ? 'classroom' : baseZone === 3 ? 'garden' : baseZone === 6 ? 'snow' : null);
     const picture = imageName && battlefieldImages.get(imageName);
-    const key = `panorama:${zone}:${battle.activity?.kind || 'story'}:${battle.activity?.floor || 0}:${+extendedParty}:${fontRevision}:${battlefieldRevision}:${window.SchoolExpansionArt?.revision||0}:${window.SchoolAscensionArt?.revision||0}`;
+    const key = `panorama:${zone}:${+painted}:${rearFoot}:${pixelRatio}:${battle.activity?.kind || 'story'}:${battle.activity?.floor || 0}:${+extendedParty}:${fontRevision}:${battlefieldRevision}:${window.SchoolExpansionArt?.revision||0}:${window.SchoolAscensionArt?.revision||0}`;
     let cached = backgrounds.get(c.canvas);
     if (!cached || cached.width !== width || cached.height !== height || cached.key !== key) {
       const layer = document.createElement('canvas'); layer.width = width; layer.height = height;
       const sc = layer.getContext('2d', {alpha:false}); sc.imageSmoothingEnabled = false;
-      if(!battle.activity&&window.SchoolAscensionArt?.background(sc,zone,width,height)){}
+      if (painted) paintCampaignFloor(sc, plate, campaignGround[zone], rearFoot, pixelRatio);
+      else if(!battle.activity&&window.SchoolAscensionArt?.background(sc,zone,width,height)){}
       else if(!battle.activity&&window.SchoolExpansionArt?.background(sc,zone,width,height)){}
       else if (picture?.loaded) {
         const image = picture.image, ratio = Math.max(width / image.naturalWidth, height / image.naturalHeight);
@@ -1391,18 +1435,18 @@ window.SchoolArt = (() => {
         else background(sc, battle.stage, 0, true);
       }
       if(!battle.activity&&battle.stage>S.NORMAL_MAX_STAGE){sc.save();sc.setTransform(1,0,0,1,0,0);sc.fillStyle='#35183b45';sc.fillRect(0,0,width,height);sc.restore();}
-      depthAtmosphere(sc,width,height);
-      cached = {key, width, height, layer}; backgrounds.set(c.canvas, cached);
+      if (!painted) depthAtmosphere(sc,width,height);
+      cached = {key, width, height, layer, actorY:view.y}; backgrounds.set(c.canvas, cached);
     }
-    c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(cached.layer, 0, 0);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(cached.layer,0,0);
     c.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
-    c.save(); if (extendedParty && !picture?.loaded) { c.translate(-36, -42); c.scale(1.15, 1.15); }
+    c.save(); if (extendedParty && !painted && !picture?.loaded) { c.translate(-36, -42); c.scale(1.15, 1.15); }
     weather(c, battle, reduced ? 0 : time); c.restore();
   }
   function sceneBounds(canvas) {
     if (canvas.dataset?.layout !== 'panorama') return {x:0,y:0,width:480,height:280};
     const view = panoramicViewport(canvas);
-    return {x:-view.x/view.scale,y:-view.y/view.scale,width:canvas.width/view.scale,height:canvas.height/view.scale};
+    return {x:-view.x/view.scale,y:-(backgrounds.get(canvas)?.actorY ?? view.y)/view.scale,width:canvas.width/view.scale,height:canvas.height/view.scale};
   }
   function makeDragon() {
     const dragon = document.createElement("canvas"); dragon.width = 104; dragon.height = 72;
@@ -1930,14 +1974,24 @@ window.SchoolArt = (() => {
     // Keep mobile feet/HP above the 48px skill dock (8px edge + 6px gap).
     // Compress formation depth, rather than lifting every actor onto the wall.
     // Uniform sprite scaling and the original desktop camera are unchanged.
-    const mobileGround=panorama&&window.matchMedia?.('(pointer:coarse) and (orientation:landscape)').matches;
+    const mobileGround=panorama&&landscapePointer?.matches;
     const frontGround=mobileGround?Math.min(208,280-62*280/(c.canvas.clientHeight||280)-28):0;
     const place = p => {
       const y=p.y<160?174:p.y<195?203:232+(p.y-210)*.22;
       return {x:p.x,y:mobileGround?frontGround+(y-235.3)*.66:y};
     };
-    battle.heroes.forEach((h, i) => { positions[h.id] = place(partyPositions[i] || {x:66 + (i % 3) * 68,y:137}); });
-    battle.enemies.forEach((e, i) => { positions[e.id] = place(battle.boss ? { x: 375, y: 210 } : enemyPlaces[i]); });
+    const campaign = panorama && !battle.activity && battle.stage <= S.NORMAL_MAX_STAGE;
+    const options = {mobile:mobileGround,height:c.canvas.clientHeight||280};
+    battle.heroes.forEach((h,i) => {
+      positions[h.id] = campaign && window.SchoolCombatLayout
+        ? window.SchoolCombatLayout.party(i,options)
+        : place(partyPositions[i] || {x:66+(i%3)*68,y:137});
+    });
+    const enemyInset = campaign ? Math.max(0,425+70-(480+view.x/view.scale)) : 0;
+    battle.enemies.forEach((e,i) => {
+      positions[e.id] = place(battle.boss ? {x:375,y:210} : enemyPlaces[i]);
+      if (!battle.boss) positions[e.id].x -= enemyInset;
+    });
     if(breathEvent&&window.SchoolOsiaWeaponArt){const targets=breathEvent.targets.map(id=>positions[id]).filter(Boolean);if(targets.length)window.SchoolOsiaWeaponArt.dragon(c,{source:positions.osia,target:targets.reduce((a,b)=>b.x>a.x?b:a),age:time-breathEvent.time,reduced,economy,breath:true,layer:'back'});}
     window.SchoolRudesArt?.field(c,battle,positions,effects,time,reduced);
     window.SchoolYahoArt?.field(c,battle,positions,effects,time,reduced);
@@ -1957,7 +2011,7 @@ window.SchoolArt = (() => {
       const motion = combo && item.hp > 0 ? combo.breath&&window.SchoolOsiaBreathArt?window.SchoolOsiaBreathArt.motion(castAge,reduced):castingMotion(item.id, combo.stage, castAge, reduced) : null;
       const recoilAge=visual.incoming?time-visual.incoming.time:1;
       const recoil=reduced?0:Math.sin(clamp01(recoilAge/.24)*Math.PI)*(visual.incoming?.critical?5:2);
-      const scale = extendedParty ? (p.y<195?1.18:1.32) : 1.6, moveX = (motion ? motion.dx : ["lava","horas","kazua","hyeokjin"].includes(item.id) ? 0 : nudge) + (item.side === "hero" ? -recoil : 0), moveY = motion ? motion.dy : bounce;
+      const scale = item.side==="hero" && p.scale ? p.scale*1.32 : extendedParty ? (p.y<195?1.18:1.32) : 1.6, moveX = (motion ? motion.dx : ["lava","horas","kazua","hyeokjin"].includes(item.id) ? 0 : nudge) + (item.side === "hero" ? -recoil : 0), moveY = motion ? motion.dy : bounce;
       visualPositions[item.id] = {x:p.x + moveX,y:p.y + moveY};
       if (item.side === "hero") hero(c, item.id, p.x + moveX, p.y + moveY, scale, { groundX:p.x,groundY:p.y,hit, dead: item.hp <= 0, attack: attacking, pose: motion?.pose, motion, shadowY:-moveY / scale, ready: item.energy >= S.BY_ID[item.id].cooldown - 1, casting: !!combo || visual.casting, blink: Math.sin(time * .7 + p.x) > .99,
         ...window.SchoolRudesArt?.frame(item,battle.elapsed+horasInterpolation*1000),time:sceneTime, castAge:visual.skill?time-visual.skill.time:undefined, skin:item.skin, yahoStage:visual.yaho?.stage,yahoSummoned:item.yaho?.summoned, exclusive:item.exclusive, osiaBreathAge:combo?.breath?castAge:undefined, osiaSpearAge:visual.spear?time-visual.spear.time:-1, kazuaActive:battle.phase==='fight', ...(item.id==='kazua'?gunVisual.frame:{}),...hyeokjinFrame(item,battle.elapsed+horasInterpolation*1000),...(dodge?{kazuaMode:'dodge',kazuaAge:time-dodge.time}:{}), reduced,stunned, taunting:item.id==='ryusion'&&S.ryusionGuard(battle.heroes,battle.elapsed).taunting, passive:!!visual.passive,

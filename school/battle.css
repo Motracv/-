@@ -247,3 +247,16 @@ html[data-theme] .app[data-tab=adventure] .party-panel { background:transparent;
 .app[data-tab=adventure] .counter-button:not([hidden]){left:var(--counter-x,50%);top:var(--counter-y,45%);bottom:auto;width:clamp(64px,9vh,90px);height:clamp(64px,9vh,90px);min-width:64px;min-height:64px;padding:7px;border-radius:50%;gap:0;flex-direction:column;transform:translate(-50%,-50%);background:radial-gradient(circle,#215978 48%,#0c233b 50%,#10273c 61%,transparent 63%),conic-gradient(#a5f7ff calc(var(--counter-progress,1)*1turn),#183749 0);border:2px solid #cbfaff;box-shadow:0 0 0 5px #0c233b90,0 0 27px #62dfff88;animation:counter-circle-in .18s ease-out;isolation:isolate}
 .counter-button .counter-symbol{font-size:22px;line-height:1}.counter-button b{font-size:12px}.counter-button small{font-size:10px}.counter-button .counter-track{display:none}.app[data-tab=adventure] .counter-button:active{transform:translate(-50%,-50%) scale(.87)}
 @keyframes counter-circle-in{from{opacity:0;transform:translate(-50%,-50%) scale(1.8)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+
+/* Normal campaign HUD leaves both the rear row and the skill dock visible. */
+#app[data-tab=adventure] .battle-panel.campaign .battle-footer,
+#app[data-tab=adventure] .battle-panel.campaign .battle-footer:has(#boss-hud:not([hidden])){
+  left:50%; right:auto; top:clamp(45px,6.5vh,60px); bottom:auto;
+  width:min(24vw,240px); transform:translateX(-50%); display:flex;
+  justify-content:center; align-items:center; pointer-events:none;
+}
+#app[data-tab=adventure] .campaign.has-boss .battle-footer #battle-status{display:none}
+@media(max-height:320px){
+  #app[data-tab=adventure] .campaign .battle-mode-controls{top:auto; bottom:var(--battle-inset); left:25%; right:auto}
+  #app[data-tab=adventure] .battle-panel.campaign .battle-footer:has(#boss-hud:not([hidden])){width:118px; left:49%; top:42px}
+}

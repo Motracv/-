@@ -3,10 +3,13 @@
 const RELEASE = 'school-mobile-ui57';
 const base = new URL('./', self.location.href);
 const CACHE_PREFIX = 'school-app-' + encodeURIComponent(base.pathname) + '-';
-const CACHE = CACHE_PREFIX + RELEASE;
+const CACHE = CACHE_PREFIX + RELEASE + '-pastel1';
+const campaignArt = 'school/art.js?v=pastel1';
 const url = path => new URL(path, base).href;
 const shell = url('school.html');
 const required = [
+  campaignArt, 'school/combat-layout.js?v=pastel1', 'school/battle.css?v=pastel1',
+  ...Array.from({length:20},(_,i)=>`school/assets/battlefields/pastel/${String(i+1).padStart(2,'0')}.webp?v=pastel1`),
   'school/assets/rudes/combat.png?v=rudes1', 'school/assets/rudes/illustration.webp?v=rudes1', 'school/recruit/assets/rudes-motion.webp?v=rudes1',
   ...['rudes','yaho'].flatMap(id=>['profile','illustration'].map(kind=>`school/assets/bonds/${id}-${kind}.webp?v=bond-art1`)),
   ...['combat','spirits','illustration'].map(p=>`school/assets/yaho/${p}.webp?v=yaho1`),
@@ -63,7 +66,7 @@ self.addEventListener('install', event => {
     const html = await (await cache.match(shell)).text();
     const engine = await (await cache.match(url(`school/engine.js?v=${RELEASE}`))).text();
     // A CDN rollout must not activate an old HTML with a new offline engine.
-    if (!html.includes(`school/client.js?v=${RELEASE}`) || !/CATALOG_VERSION\s*=\s*53\b/.test(engine)) {
+    if (!html.includes(campaignArt) || !html.includes(`school/client.js?v=${RELEASE}`) || !/CATALOG_VERSION\s*=\s*53\b/.test(engine)) {
       await caches.delete(CACHE); throw Error('School release is not ready');
     }
   })());
@@ -86,7 +89,7 @@ self.addEventListener('fetch', event => {
         // A newly deployed HTML can still run online while its worker waits.
         const copy = response.clone(), cachedCopy = response.clone();
         event.waitUntil(copy.text().then(async text => {
-          if (text.includes(`school/client.js?v=${RELEASE}`)) await (await caches.open(CACHE)).put(shell, cachedCopy);
+          if (text.includes(campaignArt) && text.includes(`school/client.js?v=${RELEASE}`)) await (await caches.open(CACHE)).put(shell, cachedCopy);
         }).catch(() => {}));
         return response;
       } catch {
