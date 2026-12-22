@@ -1,0 +1,16 @@
+* { box-sizing: border-box }
+body { margin: 0; background: #eff5fa; color: #263e55; font: 1rem/1.78 system-ui, sans-serif; word-break: keep-all; overflow-wrap: anywhere }
+main { background: white; max-width: 46rem; margin: 0 auto; padding: clamp(1.15rem, 5vw, 3.5rem) }
+.date { color: #47627d; font-size: .93rem }
+.contact { display: inline-block; max-width: 100%; padding: .7rem 1rem; color: white; background: #075e99; border-radius: .6rem; font-weight: 650; word-break: normal }
+a:focus-visible { outline: 3px solid #c15700; outline-offset: 3px }
+header { padding: 1.75rem 0 1rem; border-bottom: 1px solid #dae5ef }
+.brand { color: #156392; font-weight: 650; font-size: .9rem; margin: 0 }
+h1, h2 { color: #112f50; line-height: 1.4; letter-spacing: -.035em }
+h1 { font-size: clamp(1.6rem, 6vw, 2.2rem); margin: .4rem 0 }
+h2 { font-size: 1.26rem; margin: 1.85rem 0 .5rem }
+p, li { margin: .55rem 0 }
+ol, ul { padding-left: 1.4rem }
+a { color: #075e99; text-underline-offset: .24em }
+header a, footer a { display: inline-block; padding: .65rem 0; font-weight: 650 }
+footer { border-top: 1px solid #dae5ef; margin-top: 2rem; padding-top: .5rem }
